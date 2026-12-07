@@ -1,0 +1,209 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Chinese Checkers</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&display=swap">
+<style>
+/* Layout: full-screen lacquer table; star board fills it, player list and buttons sit in side rails (landscape) or top/bottom (portrait). Single dark theme. */
+:root{color-scheme:dark;--table:#12312e;--panel:#1d4641;--line:#3f7269;--ink:#f6f1e4;--dim:#b8d1ca;--gold:#f2c14e;--font:'Fredoka',system-ui,sans-serif}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{background:radial-gradient(circle at 50% 45%,#1f5149,var(--table) 75%);color:var(--ink);font:15px/1.35 var(--font)}
+[hidden]{display:none!important}
+#app{position:fixed;inset:0;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 14px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+button[aria-pressed=true]{border-color:var(--gold);box-shadow:inset 0 0 0 2px var(--gold)}
+.big{background:var(--gold);border-color:var(--gold);color:#1b1a12;font-weight:600;font-size:19px;padding:10px 28px}
+h1,h2{margin:0;font-weight:600;color:var(--gold)}
+h1{font-size:clamp(28px,6vw,52px)}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+.screen{height:100%;display:flex;flex-direction:column;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#setup{overflow:auto;gap:12px;align-items:center;justify-content:safe center;text-align:center;padding-block:12px}
+#seats button{display:flex;align-items:center;gap:8px;min-width:170px}
+.dot{width:16px;height:16px;border-radius:50%;flex:none}
+#game{display:grid;gap:8px;padding-block:8px;grid-template-columns:170px minmax(0,1fr) 130px;grid-template-rows:minmax(0,1fr);grid-template-areas:"players board tools"}
+#players{grid-area:players;display:flex;flex-direction:column;justify-content:center;gap:6px;min-width:0}
+#players div{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:10px;border:2px solid transparent;color:var(--dim)}
+#players div.on{border-color:var(--gold);background:var(--panel);color:var(--ink)}
+#players small{margin-left:auto;font-variant-numeric:tabular-nums}
+#wrap{grid-area:board;position:relative;min-height:0;min-width:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:pointer}
+#tools{grid-area:tools;display:flex;flex-direction:column;justify-content:center;gap:8px}
+#status{text-align:center;font-weight:600;min-height:2.7em}
+@media (max-width:700px) and (orientation:landscape){#game{grid-template-columns:110px minmax(0,1fr) 96px}#game button{padding:7px 4px;font-size:13px}#players{font-size:12px}}
+@media (orientation:portrait){#game{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"players" "board" "tools"}
+ #players{flex-direction:row;flex-wrap:wrap;gap:4px}#players div{padding:3px 8px}#players small{margin-left:4px}
+ #tools{flex-direction:row;flex-wrap:wrap;gap:6px}#status{width:100%;min-height:0}#tools button{padding:8px 9px;font-size:14px}}
+@media (max-height:420px){#setup{gap:7px}#setup p{display:none}#setup button{padding:6px 12px}h1{font-size:28px}}
+.pop{position:fixed;inset:0;background:#06151388;display:flex;align-items:center;justify-content:center;padding-inline:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px;max-width:420px;max-height:90%;overflow:auto;display:flex;flex-direction:column;gap:12px;text-align:center}
+p{margin:0;color:var(--dim)}
+</style>
+<style>
+*{-webkit-tap-highlight-color:transparent}
+#app,.pop{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#app input,#code{-webkit-user-select:text;user-select:text}
+canvas{outline:none}
+</style>
+<div id="app">
+ <div id="setup" class="screen">
+  <h1>Chinese Checkers</h1>
+  <p>Race all 10 marbles into the opposite point of the star.</p>
+  <div class="row" id="count" aria-label="Number of players"></div>
+  <div class="row" id="seats"></div>
+  <p>Tap a colour to switch between a person and the computer.</p>
+  <div class="row"><button class="big" id="play">Play</button><button class="fs">Full screen</button><button class="help">How to play</button></div>
+ </div>
+ <div id="game" class="screen" hidden>
+  <div id="players"></div>
+  <div id="wrap"><canvas id="cv" aria-label="Chinese checkers board"></canvas></div>
+  <div id="tools"><div id="status" role="status"></div><button id="undo">Undo</button><button class="help">Rules</button><button class="fs">Full screen</button><button id="new">New game</button></div>
+ </div>
+</div>
+<div class="pop" id="helpPop" hidden><div class="card"><h2>How to play</h2>
+ <p>Tap one of your marbles, then tap a glowing hole.</p>
+ <p>A move is either one step to a neighbouring hole, or a chain of hops. Each hop jumps over one marble next to you into the empty hole straight behind it. Hopped marbles stay on the board.</p>
+ <p>A marble that reaches your goal point cannot leave it. You win when your goal point is full and holds at least one of your marbles.</p>
+ <button class="big" id="closeHelp">Got it</button></div></div>
+<div class="pop" id="winPop" hidden><div class="card"><h2 id="winText"></h2><div class="row"><button class="big" id="rematch">Rematch</button><button id="menu">Menu</button></div></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const COL=[['Red','#e8473f'],['Orange','#f58a1f'],['Yellow','#f4d130'],['Green','#3dbb63'],['Blue','#3f8cf0'],['Purple','#a566e0']];
+// star = union of two triangles in cube coordinates
+const cells=[],at=new Map();
+for(let x=-8;x<=8;x++)for(let z=-8;z<=8;z++){const y=-x-z;if((x<=4&&y<=4&&z<=4)||(x>=-4&&y>=-4&&z>=-4)){const c={x,y,z,i:cells.length};cells.push(c);at.set(x+','+z,c.i)}}
+const DIR=[[1,0],[-1,0],[0,1],[0,-1],[1,-1],[-1,1]];
+const nb=cells.map(c=>DIR.map(([a,b])=>[at.get((c.x+a)+','+(c.z+b)),at.get((c.x+2*a)+','+(c.z+2*b))]));
+// six points in circular order; opposite is +3
+const TIP=[c=>c.x>4,c=>c.y<-4,c=>c.z>4,c=>c.x<-4,c=>c.y>4,c=>c.z<-4];
+const APEX=[[8,-4,-4],[4,-8,4],[-4,-4,8],[-8,4,4],[-4,8,-4],[4,4,-8]];
+const camp=TIP.map(f=>cells.filter(f).map(c=>c.i));
+const LAYOUT={2:[5,2],3:[5,1,3],4:[5,0,2,3],6:[5,0,1,2,3,4]};
+let num=2,cpu=[false,true,false,false,false,false],board=[],seats=[],turn=0,sel=null,targets=new Map(),history=[],anim=null,last=null,over=true,timer=0,seen=[];
+
+function setupUI(){
+ $('count').replaceChildren(...[2,3,4,6].map(n=>{const b=document.createElement('button');b.textContent=n+' players';b.setAttribute('aria-pressed',n===num);b.onclick=()=>{num=n;setupUI()};return b}));
+ $('seats').replaceChildren(...LAYOUT[num].map((p,i)=>{const b=document.createElement('button');b.innerHTML=`<span class="dot" style="background:${COL[p][1]}"></span>${COL[p][0]}: ${cpu[i]?'Computer':'Person'}`;b.onclick=()=>{cpu[i]=!cpu[i];setupUI()};return b}));
+}
+function start(){
+ clearTimeout(timer);
+ seats=LAYOUT[num].map((p,i)=>({p,goal:(p+3)%6,cpu:cpu[i],moves:0}));
+ board=cells.map(()=>-1);seats.forEach((s,k)=>camp[s.p].forEach(i=>board[i]=k));
+ turn=0;sel=null;targets=new Map();history=[];anim=null;last=null;over=false;seen=[];
+ $('setup').hidden=true;$('winPop').hidden=true;$('game').hidden=false;resize();next();
+}
+// all destinations for the marble at i, each with its path
+function movesFrom(i){
+ const out=new Map(),k=board[i];
+ for(const[n]of nb[i])if(n!==undefined&&board[n]<0)out.set(n,[i,n]);
+ const q=[[i]],vis=new Set([i]);
+ while(q.length){const path=q.shift(),c=path[path.length-1];
+  for(const[n,f]of nb[c])if(n!==undefined&&f!==undefined&&n!==i&&board[n]>=0&&(board[f]<0||f===i)&&!vis.has(f)){vis.add(f);const p=[...path,f];q.push(p);if(!out.has(f))out.set(f,p)}}
+ const g=TIP[seats[k].goal];
+ if(g(cells[i]))for(const d of[...out.keys()])if(!g(cells[d]))out.delete(d);
+ return out;
+}
+const allMoves=k=>{const m=[];board.forEach((v,i)=>{if(v===k)for(const[to,path]of movesFrom(i))m.push({from:i,to,path})});return m};
+const won=k=>{const t=camp[seats[k].goal];return t.every(i=>board[i]>=0)&&t.some(i=>board[i]===k)};
+const home=k=>camp[seats[k].goal].filter(i=>board[i]===k).length;
+const dist=(i,a)=>{const c=cells[i];return Math.max(Math.abs(c.x-a[0]),Math.abs(c.y-a[1]),Math.abs(c.z-a[2]))};
+function choose(k){
+ const s=seats[k],a=APEX[s.goal],g=TIP[s.goal];
+ const empty=camp[s.goal].filter(i=>board[i]!==k);
+ const aims=empty.map(i=>[cells[i].x,cells[i].y,cells[i].z]);
+ // cost of a hole: distance to the point, or to the nearest unfilled goal hole
+ const cost=i=>{const c=cells[i];const side=Math.abs(g===undefined?0:(c.x*(a[1]-a[2])+c.y*(a[2]-a[0])+c.z*(a[0]-a[1])))/72;
+  if(g(c))return dist(i,a)*.5;
+  return 3+(empty.length<=4?Math.min(...aims.map(t=>dist(i,t))):dist(i,a))+side*.3};
+ let best=null,bs=-1e9;
+ for(const m of allMoves(k)){
+  const before=cost(m.from),gain=before-cost(m.to);
+  const key=k+':'+m.to+'<'+m.from;
+  const score=gain*2+before*.25+Math.random()*.4-seen.filter(x=>x===key).length*3;
+  if(score>bs){bs=score;best=m}
+ }
+ if(best)seen.push(k+':'+best.from+'<'+best.to);
+ if(seen.length>60)seen.shift();
+ return best;
+}
+function move(m){
+ history.push({from:m.from,to:m.to,turn,last});
+ board[m.to]=board[m.from];board[m.from]=-1;seats[turn].moves++;
+ sel=null;targets=new Map();last=m;
+ anim={path:m.path,k:board[m.to],t0:performance.now()};
+ ui();draw();
+ timer=setTimeout(()=>{anim=null;
+  const w=seats.findIndex((_,k)=>won(k));
+  if(w>=0){over=true;$('winText').textContent=`${COL[seats[w].p][0]} wins in ${seats[w].moves} moves!`;$('winPop').hidden=false;ui();draw();return}
+  turn=(turn+1)%seats.length;next();
+ },(m.path.length-1)*170+120);
+}
+function next(){
+ ui();draw();if(over)return;
+ if(!allMoves(turn).length){turn=(turn+1)%seats.length;timer=setTimeout(next,300);return}
+ if(seats[turn].cpu)timer=setTimeout(()=>{if(!$('helpPop').hidden){next();return}move(choose(turn))},450);
+}
+function ui(){
+ $('players').replaceChildren(...seats.map((s,k)=>{const d=document.createElement('div');if(k===turn)d.className='on';d.innerHTML=`<span class="dot" style="background:${COL[s.p][1]}"></span>${COL[s.p][0]}${s.cpu?' (CPU)':''}<small>${home(k)}/10</small>`;return d}));
+ const s=seats[turn];
+ $('status').textContent=over?'Game over':s.cpu?`${COL[s.p][0]} is thinking`:`${COL[s.p][0]}, your turn`;
+ $('status').style.color=COL[s.p][1];
+ $('undo').disabled=over||s.cpu||!!anim||!history.some(h=>!seats[h.turn].cpu);
+}
+$('undo').onclick=()=>{
+ if(anim||over)return;clearTimeout(timer);
+ let h;do{h=history.pop();if(!h)break;board[h.from]=board[h.to];board[h.to]=-1;seats[h.turn].moves--;turn=h.turn;last=h.last}while(seats[turn].cpu);
+ sel=null;targets=new Map();next();
+};
+// ---- drawing
+const cv=$('cv'),c=cv.getContext('2d');let view={s:20,cx:0,cy:0,wide:true,w:0,h:0};
+function pos(i){const q=cells[i],a=q.x+q.z/2,b=q.z*Math.sqrt(3)/2;return view.wide?[view.cx+b*view.s,view.cy-a*view.s]:[view.cx+a*view.s,view.cy+b*view.s]}
+function resize(){
+ const r=$('wrap').getBoundingClientRect(),d=Math.min(2,devicePixelRatio||1);if(!r.width)return;
+ cv.width=r.width*d;cv.height=r.height*d;c.setTransform(d,0,0,d,0,0);
+ const wide=r.width>r.height,long=13.86+1.5,short=12+1.5;
+ view={wide,w:r.width,h:r.height,cx:r.width/2,cy:r.height/2,s:Math.min(r.width/(wide?long:short),r.height/(wide?short:long))};
+ draw();
+}
+new ResizeObserver(resize).observe($('wrap'));
+function marble(x,y,r,col){
+ c.fillStyle='#0006';c.beginPath();c.arc(x+r*.12,y+r*.2,r,0,7);c.fill();
+ const g=c.createRadialGradient(x-r*.35,y-r*.4,r*.08,x,y,r);g.addColorStop(0,'#fff');g.addColorStop(.25,col);g.addColorStop(.75,col);g.addColorStop(1,'#00000088');
+ c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,7);c.fill();c.fillStyle=g;c.fill();
+}
+function draw(){
+ if(!seats.length)return;const s=view.s,now=performance.now();c.clearRect(0,0,view.w,view.h);
+ // wooden star
+ const tri=ids=>{c.beginPath();ids.forEach((t,n)=>{const[a,,z]=APEX[t],px=a+z/2,py=z*Math.sqrt(3)/2,k=1.13,[x,y]=view.wide?[view.cx+py*k*s,view.cy-px*k*s]:[view.cx+px*k*s,view.cy+py*k*s];n?c.lineTo(x,y):c.moveTo(x,y)});c.closePath();c.fill()};
+ c.fillStyle='#d9ac6c';tri([0,2,4]);tri([1,3,5]);
+ seats.forEach(q=>{c.fillStyle=COL[q.p][1]+'55';for(const i of camp[q.p]){const[x,y]=pos(i);c.beginPath();c.arc(x,y,s*.52,0,7);c.fill()}});
+ const moving=anim?anim.path[anim.path.length-1]:-1;
+ cells.forEach((_,i)=>{const[x,y]=pos(i);c.fillStyle='#7a5630';c.beginPath();c.arc(x,y,s*.24,0,7);c.fill();
+  if(board[i]>=0&&i!==moving)marble(x,y,s*(i===sel?.47:.41),COL[seats[board[i]].p][1])});
+ if(last&&!anim){c.strokeStyle='#fff';c.lineWidth=2;c.setLineDash([4,4]);c.beginPath();last.path.forEach((i,n)=>n?c.lineTo(...pos(i)):c.moveTo(...pos(i)));c.stroke();c.setLineDash([])}
+ if(sel!==null){const[x,y]=pos(sel);c.strokeStyle='#fff';c.lineWidth=3;c.beginPath();c.arc(x,y,s*.52,0,7);c.stroke();
+  for(const i of targets.keys()){const[a,b]=pos(i);c.fillStyle='#ffffffcc';c.beginPath();c.arc(a,b,s*(.26+.04*Math.sin(now/180)),0,7);c.fill();c.strokeStyle='#1b1a12';c.lineWidth=1.5;c.stroke()}}
+ if(anim){const n=anim.path.length-1,t=Math.min(n-1e-6,(now-anim.t0)/170),k=Math.floor(t),f=t-k,a=pos(anim.path[k]),b=pos(anim.path[k+1]);
+  marble(a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f-Math.sin(f*Math.PI)*s*.6,s*.43,COL[seats[anim.k].p][1])}
+}
+(function loop(){if(anim||sel!==null)draw();requestAnimationFrame(loop)})();
+cv.onpointerdown=e=>{
+ if(over||anim||seats[turn].cpu)return;
+ const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
+ let best=-1,bd=view.s*.75;cells.forEach((_,i)=>{const[x,y]=pos(i),d=Math.hypot(x-px,y-py);if(d<bd){bd=d;best=i}});
+ if(sel!==null&&targets.has(best)){move({from:sel,to:best,path:targets.get(best)});return}
+ if(best>=0&&board[best]===turn&&best!==sel){sel=best;targets=movesFrom(best)}else{sel=null;targets=new Map()}
+ draw();
+};
+// ---- buttons & full screen
+$('play').onclick=start;$('rematch').onclick=start;
+$('new').onclick=$('menu').onclick=()=>{clearTimeout(timer);over=true;$('game').hidden=true;$('winPop').hidden=true;$('setup').hidden=false};
+document.querySelectorAll('.help').forEach(b=>b.onclick=()=>$('helpPop').hidden=false);
+$('closeHelp').onclick=()=>$('helpPop').hidden=true;
+const fsb=document.querySelectorAll('.fs');
+fsb.forEach(b=>{if(!document.fullscreenEnabled)b.hidden=true;b.onclick=async()=>{try{await(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen())}catch(e){}}});
+document.addEventListener('fullscreenchange',()=>fsb.forEach(b=>b.textContent=document.fullscreenElement?'Exit full screen':'Full screen'));
+setupUI();
+</script>
+
+</body></html>
